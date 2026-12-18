@@ -18,13 +18,23 @@ typedef OnReactionPicked = ValueSetter<Reaction>;
 /// {@endtemplate}
 typedef OnReactionSelected = void Function(BuildContext context, Reaction reaction);
 
+/// {@template addReactionPicker}
+/// Signature for a function that shows a picker for reactions beyond the
+/// default ones on [message].
+///
+/// Completes with the picked [Reaction], or `null` when the picker is
+/// dismissed without a selection.
+/// {@endtemplate}
+typedef AddReactionPicker = Future<Reaction?> Function(BuildContext context, Message message);
+
 /// {@template streamMessageReactionPicker}
 /// A chat-specific reaction picker that bridges [StreamReactionPicker] with
 /// chat domain models.
 ///
 /// Resolves reaction icons via [ReactionIconResolver], tracks the current
-/// user's own reactions on the [Message], and presents [StreamEmojiPickerSheet]
-/// when the add reaction button is tapped.
+/// user's own reactions on the [Message], and presents
+/// [StreamChatConfigurationData.addReactionPicker], or [StreamEmojiPickerSheet]
+/// when none is set, when the add reaction button is tapped.
 ///
 /// The [onReactionSelected] callback reports the selected [Reaction] along with
 /// the picker's [BuildContext], so navigation targets the correct navigator in
@@ -113,6 +123,12 @@ class StreamMessageReactionPicker extends StatelessWidget {
       items: items,
       onReactionPicked: onItemPicked,
       onAddReactionTap: () async {
+        if (config.addReactionPicker case final addReactionPicker?) {
+          final reaction = await addReactionPicker(context, message);
+          if (!context.mounted || reaction == null) return;
+          return _handleReactionSelected(context, reaction);
+        }
+
         final selectedReactions = ownReactionsMap.keys.toSet();
         final supportedEmojis = resolver.supportedReactions.map((type) => streamSupportedEmojis[type]).nonNulls;
         final emoji = await StreamEmojiPickerSheet.show(

@@ -167,6 +167,7 @@ class StreamChatConfigurationData {
     StreamReactionsPosition? reactionPosition,
     StreamMessageListViewConfiguration messageListViewConfiguration = const StreamMessageListViewConfiguration(),
     StreamMessageTranslationConfiguration messageTranslation = const StreamMessageTranslationConfiguration(),
+    AddReactionPicker? addReactionPicker,
   }) {
     return StreamChatConfigurationData._(
       reactionIconResolver: reactionIconResolver ?? const DefaultReactionIconResolver(),
@@ -179,6 +180,7 @@ class StreamChatConfigurationData {
       reactionPosition: reactionPosition,
       messageListViewConfiguration: messageListViewConfiguration,
       messageTranslation: messageTranslation,
+      addReactionPicker: addReactionPicker,
     );
   }
 
@@ -193,6 +195,7 @@ class StreamChatConfigurationData {
     required this.messageTranslation,
     this.reactionType,
     this.reactionPosition,
+    this.addReactionPicker,
   });
 
   /// Copies the configuration options from one [StreamChatConfigurationData] to
@@ -208,6 +211,7 @@ class StreamChatConfigurationData {
     StreamReactionsPosition? reactionPosition,
     StreamMessageListViewConfiguration? messageListViewConfiguration,
     StreamMessageTranslationConfiguration? messageTranslation,
+    AddReactionPicker? addReactionPicker,
   }) {
     return StreamChatConfigurationData(
       reactionIconResolver: reactionIconResolver ?? this.reactionIconResolver,
@@ -220,6 +224,7 @@ class StreamChatConfigurationData {
       reactionPosition: reactionPosition ?? this.reactionPosition,
       messageListViewConfiguration: messageListViewConfiguration ?? this.messageListViewConfiguration,
       messageTranslation: messageTranslation ?? this.messageTranslation,
+      addReactionPicker: addReactionPicker ?? this.addReactionPicker,
     );
   }
 
@@ -282,4 +287,13 @@ class StreamChatConfigurationData {
   /// Defaults to [StreamMessageTranslationConfiguration]'s own defaults:
   /// translations are displayed automatically, without an annotation.
   final StreamMessageTranslationConfiguration messageTranslation;
+
+  /// {@macro addReactionPicker}
+  ///
+  /// Shown when the add reaction button of [StreamMessageReactionPicker] or
+  /// [ReactionDetailSheet] is tapped, so an app can offer its own emoji set,
+  /// such as skin tone variants.
+  ///
+  /// When null, [StreamEmojiPickerSheet] is shown.
+  final AddReactionPicker? addReactionPicker;
 }
