@@ -496,6 +496,22 @@ extension UriX on Uri {
     if (hasScheme) return this;
     return Uri.parse('http://${toString()}');
   }
+
+  /// A YouTube live link in its watch form; any other link as it is.
+  Uri get youtubeLiveAsWatch {
+    const hosts = {'youtube.com', 'www.youtube.com', 'm.youtube.com'};
+    if (!hosts.contains(host.toLowerCase())) return this;
+    final parts = pathSegments.where((it) => it.isNotEmpty).toList();
+    if (parts.length != 2 || parts.first != 'live') return this;
+    return replace(path: '/watch', queryParameters: {'v': parts.last});
+  }
+}
+
+/// Extensions on a message about to be sent.
+extension LinkPreviewMessageX on Message {
+  /// True when a link's card is already attached to the message.
+  bool get carriesLinkPreview =>
+      attachments.any((it) => it.ogScrapeUrl != null);
 }
 
 /// Extensions on generic type [T]

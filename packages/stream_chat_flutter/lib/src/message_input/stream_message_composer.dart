@@ -1380,7 +1380,8 @@ class DefaultStreamMessageComposerState extends State<DefaultStreamMessageCompos
       if (url == null) continue;
       if (!widget.props.ogPreviewFilter.call(url, value)) continue;
 
-      firstMatchedUrl = url.toString();
+      // A YouTube live link only previews well in its watch form.
+      firstMatchedUrl = url.youtubeLiveAsWatch.toString();
       break;
     }
 
@@ -1600,7 +1601,11 @@ class DefaultStreamMessageComposerState extends State<DefaultStreamMessageCompos
       // sent as new messages as the backend doesn't store them.
       final resp = await switch (!isFreshMessage && !message.isBouncedWithError) {
         true => channel.updateMessage(message),
-        false => channel.sendMessage(message),
+        // The card attached here is enough; a second fetch can add another.
+        false => channel.sendMessage(
+          message,
+          skipEnrichUrl: message.carriesLinkPreview,
+        ),
       };
 
       widget.props.onMessageSent?.call(resp.message);
