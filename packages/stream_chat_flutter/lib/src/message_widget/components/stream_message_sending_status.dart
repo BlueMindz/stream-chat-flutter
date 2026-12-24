@@ -46,23 +46,25 @@ class StreamMessageSendingStatus extends StatelessWidget {
       .standard => null,
     };
 
-    return BetterStreamBuilder<List<Read>>(
-      stream: channel?.state?.readStream,
-      initialData: channel?.state?.read,
-      builder: (context, data) {
-        final readList = data.readsOf(message: message);
-        final isMessageRead = readList.isNotEmpty;
+    // A member joining or leaving can change whether everyone has read.
+    return StreamBuilder<List<Member>>(
+      stream: channel?.state?.membersStream,
+      builder: (context, _) => BetterStreamBuilder<List<Read>>(
+        stream: channel?.state?.readStream,
+        initialData: channel?.state?.read,
+        builder: (context, data) {
+          final isMessageRead = showsAsRead(channel, data, message);
 
-        final deliveriesList = data.deliveriesOf(message: message);
-        final isMessageDelivered = deliveriesList.isNotEmpty;
+          final isMessageDelivered = showsAsDelivered(channel, data, message);
 
-        return StreamSendingIndicator(
-          message: message,
-          isMessageRead: isMessageRead,
-          isMessageDelivered: isMessageDelivered,
-          color: iconColor,
-        );
-      },
+          return StreamSendingIndicator(
+            message: message,
+            isMessageRead: isMessageRead,
+            isMessageDelivered: isMessageDelivered,
+            color: iconColor,
+          );
+        },
+      ),
     );
   }
 }

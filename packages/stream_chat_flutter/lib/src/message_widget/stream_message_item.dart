@@ -1313,8 +1313,8 @@ class _MessageRowSemanticsState extends State<_MessageRowSemantics> {
           _label,
           ?_statusLabel(
             context,
-            isMessageRead: data.readsOf(message: message).isNotEmpty,
-            isMessageDelivered: data.deliveriesOf(message: message).isNotEmpty,
+            isMessageRead: showsAsRead(channel, data, message),
+            isMessageDelivered: showsAsDelivered(channel, data, message),
           ),
         ].join(', '),
       ),
