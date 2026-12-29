@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:collection/collection.dart';
-import 'package:stream_core_flutter/chat.dart';
+
+import 'stream_playback_speed_toggle.dart';
 
 /// {@template playlistLoopMode}
 /// Represents the loop mode of a playlist.

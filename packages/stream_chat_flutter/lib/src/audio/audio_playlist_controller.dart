@@ -4,9 +4,9 @@ import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:stream_chat_flutter_core/stream_chat_flutter_core.dart' show DisposeAwareValueNotifier;
-import 'package:stream_core_flutter/chat.dart';
 
 import 'audio_playlist_state.dart';
+import 'stream_playback_speed_toggle.dart';
 
 /// {@template streamAudioPlaylistController}
 /// A controller for managing an audio playlist.
@@ -30,12 +30,39 @@ class StreamAudioPlaylistController extends ValueNotifier<AudioPlaylistState>
 
   final AudioPlayer _player;
 
+  // The controller that last asked to play. Each message has its own
+  // controller and player, so this is what keeps them from overlapping.
+  static StreamAudioPlaylistController? _active;
+
+  bool get _isActive => identical(_active, this);
+
+  void _makeActive() {
+    if (_isActive) return;
+
+    final previous = _active;
+    _active = this;
+    if (previous != null) unawaited(previous.pause());
+  }
+
+  // Each message has its own controller, so the preferred speed is what carries
+  // a choice from one to the next.
+  void _applyPreferredSpeed() {
+    final speed = StreamPlaybackSpeed.preferred.value;
+    if (value.speed == speed) return;
+
+    value = value.copyWith(speed: speed);
+    unawaited(_player.setSpeed(speed.speed));
+  }
+
   StreamSubscription<PlayerState>? _playerStateSubscription;
   StreamSubscription<Duration>? _positionSubscription;
   StreamSubscription<double>? _speedSubscription;
 
   /// Initializes the controller and starts listening to player state changes.
   Future<void> initialize() async {
+    StreamPlaybackSpeed.preferred.addListener(_applyPreferredSpeed);
+    _applyPreferredSpeed();
+
     // Listen to player state changes
     _playerStateSubscription = _player.playerStateStream.listen((state) {
       // Handle auto-advance when track completes
@@ -115,8 +142,11 @@ class StreamAudioPlaylistController extends ValueNotifier<AudioPlaylistState>
     };
   }
 
-  /// Plays the current track.
-  Future<void> play() => _player.play();
+  /// Plays the current track, pausing any other playlist that is playing.
+  Future<void> play() {
+    _makeActive();
+    return _player.play();
+  }
 
   /// Pauses the current track.
   Future<void> pause() => _player.pause();
@@ -124,8 +154,15 @@ class StreamAudioPlaylistController extends ValueNotifier<AudioPlaylistState>
   /// Stops the current track.
   Future<void> stop() => _player.stop();
 
-  /// Sets the speed of the current track.
-  Future<void> setSpeed(StreamPlaybackSpeed speed) => _player.setSpeed(speed.speed);
+  /// Sets the playback speed of this playlist and of every other one.
+  ///
+  /// Playlists created later also start at [speed], which becomes the
+  /// [StreamPlaybackSpeed.preferred] one.
+  Future<void> setSpeed(StreamPlaybackSpeed speed) {
+    value = value.copyWith(speed: speed);
+    StreamPlaybackSpeed.preferred.value = speed;
+    return _player.setSpeed(speed.speed);
+  }
 
   /// Seeks to the given position in the current track.
   Future<void> seek(Duration position) => _player.seek(position);
@@ -159,15 +196,22 @@ class StreamAudioPlaylistController extends ValueNotifier<AudioPlaylistState>
 
     if (index < 0 || index >= tracks.length) return;
     value = value.copyWith(currentIndex: index);
+    _makeActive();
 
     final track = tracks[index];
     final seekPosition = position ?? track.position;
     final audioSource = AudioSource.uri(track.uri);
 
-    final duration = await _player.setAudioSource(
-      audioSource,
-      initialPosition: seekPosition,
-    );
+    final Duration? duration;
+    try {
+      duration = await _player.setAudioSource(
+        audioSource,
+        initialPosition: seekPosition,
+      );
+    } on PlayerException {
+      _unloadTrack(index);
+      rethrow;
+    }
 
     value = value.copyWith(
       tracks: [
@@ -180,7 +224,27 @@ class StreamAudioPlaylistController extends ValueNotifier<AudioPlaylistState>
       ],
     );
 
+    // Another playlist was started, or this one disposed, during the load.
+    if (!_isActive) return;
+
     return play();
+  }
+
+  // Forgets a track that could not be loaded, so that playing it again retries
+  // the load instead of resuming a player that has nothing to play.
+  void _unloadTrack(int index) {
+    if (value.currentIndex != index) return;
+
+    value = AudioPlaylistState(
+      tracks: [
+        ...value.tracks.mapIndexed((i, track) {
+          if (i != index) return track;
+          return track.copyWith(state: TrackState.idle);
+        }),
+      ],
+      speed: value.speed,
+      loopMode: value.loopMode,
+    );
   }
 
   /// Updates the playlist with the given tracks.
@@ -200,6 +264,8 @@ class StreamAudioPlaylistController extends ValueNotifier<AudioPlaylistState>
 
   @override
   void dispose() {
+    if (_isActive) _active = null;
+    StreamPlaybackSpeed.preferred.removeListener(_applyPreferredSpeed);
     _playerStateSubscription?.cancel();
     _positionSubscription?.cancel();
     _speedSubscription?.cancel();

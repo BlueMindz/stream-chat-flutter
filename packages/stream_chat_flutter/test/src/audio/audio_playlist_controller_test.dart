@@ -1,10 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:stream_chat_flutter/src/audio/audio_playlist_controller.dart';
 import 'package:stream_chat_flutter/src/audio/audio_playlist_state.dart';
-import 'package:stream_core_flutter/chat.dart';
+import 'package:stream_chat_flutter/src/audio/stream_playback_speed_toggle.dart';
 
 class MockAudioPlayer extends Mock implements AudioPlayer {}
 
@@ -89,6 +91,16 @@ void main() {
         verify(() => mockPlayer.play()).called(1);
       });
 
+      test('skipToItem leaves no track selected when the load fails', () async {
+        when(_setAudioSource).thenThrow(PlayerException(-11829, 'Cannot Open', null));
+
+        await expectLater(controller.skipToItem(1), throwsA(isA<PlayerException>()));
+
+        expect(controller.value.currentIndex, isNull);
+        expect(controller.value.tracks[1].state, TrackState.idle);
+        verifyNever(() => mockPlayer.play());
+      });
+
       test('skipToNext cycles through tracks', () async {
         when(_setAudioSource).thenAnswer((_) async => null);
         when(() => mockPlayer.play()).thenAnswer((_) async {});
@@ -163,6 +175,8 @@ void main() {
 
       test('setSpeed changes playback rate', () async {
         when(() => mockPlayer.setSpeed(any())).thenAnswer((_) async {});
+        // The chosen speed outlives the controller, so put it back.
+        addTearDown(() => controller.setSpeed(StreamPlaybackSpeed.x1));
 
         const playbackSpeed = StreamPlaybackSpeed.x2;
         await controller.setSpeed(playbackSpeed);
@@ -218,6 +232,10 @@ void main() {
         await Future.delayed(Duration.zero);
         expect(controller.value.speed, equals(StreamPlaybackSpeed.x2));
 
+        speedController.add(1.5);
+        await Future.delayed(Duration.zero);
+        expect(controller.value.speed, equals(StreamPlaybackSpeed.x1_5));
+
         speedController.add(0.5);
         await Future.delayed(Duration.zero);
         expect(controller.value.speed, equals(StreamPlaybackSpeed.x0_5));
@@ -236,6 +254,134 @@ void main() {
 
         // Verify auto-advance occurs
         expect(controller.value.currentIndex, equals(1));
+      });
+    });
+
+    group('Multiple playlists', () {
+      late MockAudioPlayer otherPlayer;
+      late StreamAudioPlaylistController other;
+
+      setUp(() {
+        otherPlayer = MockAudioPlayer();
+        when(() => otherPlayer.playerStateStream).thenAnswer((_) => const Stream.empty());
+        when(() => otherPlayer.positionStream).thenAnswer((_) => const Stream.empty());
+        when(() => otherPlayer.speedStream).thenAnswer((_) => const Stream.empty());
+        when(() => otherPlayer.dispose()).thenAnswer((_) async {});
+
+        for (final player in [mockPlayer, otherPlayer]) {
+          when(player.play).thenAnswer((_) async {});
+          when(player.pause).thenAnswer((_) async {});
+          when(() => player.setSpeed(any())).thenAnswer((_) async {});
+          when(
+            () => player.setAudioSource(any(), initialPosition: any(named: 'initialPosition')),
+          ).thenAnswer((_) async => null);
+        }
+
+        other = StreamAudioPlaylistController.raw(
+          player: otherPlayer,
+          state: AudioPlaylistState(tracks: [fakeTrack1]),
+        )..initialize();
+      });
+
+      test('starting one pauses the one that is playing', () async {
+        addTearDown(other.dispose);
+
+        await controller.skipToItem(0);
+        verifyNever(() => mockPlayer.pause());
+
+        await other.skipToItem(0);
+        verify(() => mockPlayer.pause()).called(1);
+        verify(() => otherPlayer.play()).called(1);
+      });
+
+      test('resuming one pauses the one that is playing', () async {
+        addTearDown(other.dispose);
+
+        await controller.skipToItem(0);
+        await other.skipToItem(0);
+        await controller.play();
+
+        verify(() => otherPlayer.pause()).called(1);
+        verify(() => mockPlayer.play()).called(2);
+      });
+
+      test('one still loading does not play once another is started', () async {
+        addTearDown(other.dispose);
+
+        final load = Completer<Duration?>();
+        when(_setAudioSource).thenAnswer((_) => load.future);
+
+        final slowStart = controller.skipToItem(0);
+        await other.skipToItem(0);
+        load.complete(null);
+        await slowStart;
+
+        verifyNever(() => mockPlayer.play());
+        verify(() => otherPlayer.play()).called(1);
+        verifyNever(() => otherPlayer.pause());
+      });
+
+      test('a speed chosen on one applies to the others', () async {
+        addTearDown(other.dispose);
+        addTearDown(() => controller.setSpeed(StreamPlaybackSpeed.x1));
+
+        await controller.setSpeed(StreamPlaybackSpeed.x1_5);
+
+        expect(controller.value.speed, StreamPlaybackSpeed.x1_5);
+        expect(other.value.speed, StreamPlaybackSpeed.x1_5);
+        verify(() => mockPlayer.setSpeed(1.5)).called(1);
+        verify(() => otherPlayer.setSpeed(1.5)).called(1);
+      });
+
+      test('one created later starts at the chosen speed', () async {
+        addTearDown(() => controller.setSpeed(StreamPlaybackSpeed.x1));
+        other.dispose();
+        await controller.setSpeed(StreamPlaybackSpeed.x1_5);
+
+        final later = StreamAudioPlaylistController.raw(
+          player: otherPlayer,
+          state: AudioPlaylistState(tracks: [fakeTrack1]),
+        )..initialize();
+        addTearDown(later.dispose);
+
+        expect(later.value.speed, StreamPlaybackSpeed.x1_5);
+        verify(() => otherPlayer.setSpeed(1.5)).called(1);
+      });
+
+      test('a speed chosen on one becomes the preferred speed', () async {
+        addTearDown(() => controller.setSpeed(StreamPlaybackSpeed.x1));
+
+        await controller.setSpeed(StreamPlaybackSpeed.x1_5);
+
+        expect(StreamPlaybackSpeed.preferred.value, StreamPlaybackSpeed.x1_5);
+      });
+
+      test('a restored preferred speed applies to every one', () {
+        addTearDown(other.dispose);
+        addTearDown(() => StreamPlaybackSpeed.preferred.value = StreamPlaybackSpeed.x1);
+
+        StreamPlaybackSpeed.preferred.value = StreamPlaybackSpeed.x1_5;
+
+        expect(controller.value.speed, StreamPlaybackSpeed.x1_5);
+        expect(other.value.speed, StreamPlaybackSpeed.x1_5);
+      });
+
+      test('a disposed one does not receive a chosen speed', () async {
+        addTearDown(() => controller.setSpeed(StreamPlaybackSpeed.x1));
+        other.dispose();
+
+        await controller.setSpeed(StreamPlaybackSpeed.x1_5);
+
+        verifyNever(() => otherPlayer.setSpeed(any()));
+      });
+
+      test('a disposed one is not paused', () async {
+        await other.skipToItem(0);
+        other.dispose();
+        await controller.skipToItem(0);
+
+        verifyNever(() => otherPlayer.pause());
+        verify(() => mockPlayer.play()).called(1);
       });
     });
   });
