@@ -129,7 +129,7 @@ class StreamVoiceRecordingAttachmentThemeData with _$StreamVoiceRecordingAttachm
   /// chat-specific border color.
   final StreamButtonThemeStyle? controlButtonStyle;
 
-  /// The visual styling for the [StreamPlaybackSpeedToggle] (x1, x2, x0.5).
+  /// The visual styling for the [StreamPlaybackSpeedToggle] (x1, x1.5, x2, x0.5).
   ///
   /// If null, defaults to [StreamPlaybackSpeedToggle] defaults with
   /// chat-specific border color and disabled state styling.

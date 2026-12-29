@@ -15,7 +15,11 @@ export 'package:stream_core_flutter/chat.dart'
         StreamMessageContent,
         StreamMessageContentProps,
         StreamMessageComposerAttachment,
-        StreamMessageComposerAttachmentProps;
+        StreamMessageComposerAttachmentProps,
+        StreamPlaybackSpeed,
+        StreamPlaybackSpeedToggle,
+        StreamPlaybackSpeedToggleProps,
+        DefaultStreamPlaybackSpeedToggle;
 
 export 'src/ai_assistant/ai_typing_indicator_view.dart';
 export 'src/ai_assistant/stream_typewriter_builder.dart';
@@ -33,6 +37,7 @@ export 'src/attachment/thumbnail/thumbnail_error.dart';
 export 'src/attachment/thumbnail/video_attachment_thumbnail.dart';
 export 'src/attachment/video_attachment.dart';
 export 'src/attachment/voice_recording_attachment_playlist.dart';
+export 'src/audio/stream_playback_speed_toggle.dart';
 export 'src/autocomplete/stream_autocomplete.dart';
 export 'src/avatars/gradient_avatar.dart';
 export 'src/channel/channel_header.dart';
